@@ -3,20 +3,35 @@ import pandas as pd
 
 st.set_page_config(page_title="Torneo Forjadores", page_icon="⚽", layout="wide")
 
-# --- 1. SEGURIDAD Y LIMPIEZA MAESTRA ---
-st.sidebar.markdown("### 🛠️ Control de Mesa (Admin)")
-with st.sidebar.expander("🧹 Reiniciar Campeonato"):
-    password = st.text_input("Clave de Administrador:", type="password")
-    if st.button("CONFIRMAR LIMPIEZA TOTAL"):
-        if password == "230297":
+# --- 1. SEGURIDAD Y ROLES DE USUARIO ---
+if 'es_admin' not in st.session_state: 
+    st.session_state.es_admin = False
+
+st.sidebar.markdown("### 🔐 Acceso al Sistema")
+if not st.session_state.es_admin:
+    st.sidebar.info("👀 **MODO VISOR:** Estás viendo los resultados en vivo. Solo lectura.")
+    pwd = st.sidebar.text_input("Clave de Administrador:", type="password")
+    if st.sidebar.button("Desbloquear Mesa de Control"):
+        if pwd == "230297":
+            st.session_state.es_admin = True
+            st.rerun()
+        else:
+            st.sidebar.error("❌ Clave incorrecta.")
+else:
+    st.sidebar.success("👑 **MODO ADMINISTRADOR ACTIVADO**")
+    if st.sidebar.button("Cerrar Sesión (Volver a Visor)"):
+        st.session_state.es_admin = False
+        st.rerun()
+    
+    st.sidebar.markdown("---")
+    with st.sidebar.expander("🧹 Reiniciar Campeonato (Zona de Peligro)"):
+        if st.button("CONFIRMAR LIMPIEZA TOTAL"):
             claves_a_borrar = ['r1_partidos', 'r2_partidos', 'r3_partidos', 'r4_partidos', 'r5_partidos', 
                                'sorteos_manuales', 'tablas_r1_generadas', 'tablas_r2_generadas']
             for key in claves_a_borrar:
                 if key in st.session_state: del st.session_state[key]
             st.success("¡Datos borrados exitosamente!")
             st.rerun()
-        else:
-            st.error("❌ Clave incorrecta.")
 
 # --- 2. PERSISTENCIA EN MEMORIA ---
 if 'equipos_a' not in st.session_state: st.session_state.equipos_a = ["1RA SEC", "2DA. SEC", "3RA SEC", "6TA SEC", "7MA SEC", "9NA SEC"]
@@ -27,7 +42,7 @@ if 'tablas_r2_generadas' not in st.session_state: st.session_state.tablas_r2_gen
 
 columnas = ['PJ', 'PG', 'PE', 'PP', 'GF', 'GC', 'DG', 'TA', 'TR', 'PG1', 'DISC', 'PTS']
 
-# Carga forzada del fixture de la Primera Rueda
+# Carga forzada del fixture
 fixture_oficial = [
     {"cancha": "Cancha 1", "id": "R1_P1", "eq1": "7MA SEC", "eq2": "3RA SEC", "g1": 0, "g2": 0, "ta1": 0, "tr1": 0, "ta2": 0, "tr2": 0, "primer_gol": "Ninguno", "fin": False},
     {"cancha": "Cancha 1", "id": "R1_P2", "eq1": "9NA SEC", "eq2": "1RA SEC", "g1": 0, "g2": 0, "ta1": 0, "tr1": 0, "ta2": 0, "tr2": 0, "primer_gol": "Ninguno", "fin": False},
@@ -52,7 +67,7 @@ if 'r4_partidos' not in st.session_state: st.session_state.r4_partidos = {"SF1":
 if 'r5_partidos' not in st.session_state: st.session_state.r5_partidos = {"3P": {"g1": 0, "g2": 0, "fin": False}, "1P": {"g1": 0, "g2": 0, "fin": False}}
 if 'sorteos_manuales' not in st.session_state: st.session_state.sorteos_manuales = {}
 
-# --- 3. MOTOR DE PROCESAMIENTO Y TRANSPARENCIA ---
+# --- 3. MOTOR DE PROCESAMIENTO ---
 def procesar_fase(partidos, equipos_lista):
     df = pd.DataFrame(0, index=equipos_lista, columns=columnas)
     for p in partidos:
@@ -85,25 +100,24 @@ def detectar_empate(df, i, j):
     crit = ['PTS', 'DG', 'GF', 'Aperturas (1er Gol)', 'Pts Castigo (Fair Play)']
     return (df.iloc[i][crit] == df.iloc[j][crit]).all()
 
-# --- 4. RECALCULAR PROGRESIÓN (CON SINCRONIZACIÓN) ---
 def actualizar_todo_el_torneo():
-    # SINCRONIZACIÓN INSTANTÁNEA
-    for p in st.session_state.r1_partidos:
-        pid = p["id"]
-        p["g1"] = st.session_state.get(f"g1_{pid}", p["g1"]); p["g2"] = st.session_state.get(f"g2_{pid}", p["g2"])
-        p["ta1"] = st.session_state.get(f"ta1_{pid}", p["ta1"]); p["tr1"] = st.session_state.get(f"tr1_{pid}", p["tr1"])
-        p["ta2"] = st.session_state.get(f"ta2_{pid}", p["ta2"]); p["tr2"] = st.session_state.get(f"tr2_{pid}", p["tr2"])
-        p["fin"] = st.session_state.get(f"fin_{pid}", p["fin"])
-        p["primer_gol"] = st.session_state.get(f"pg_{pid}", p["primer_gol"])
+    if st.session_state.es_admin:
+        for p in st.session_state.r1_partidos:
+            pid = p["id"]
+            p["g1"] = st.session_state.get(f"g1_{pid}", p["g1"]); p["g2"] = st.session_state.get(f"g2_{pid}", p["g2"])
+            p["ta1"] = st.session_state.get(f"ta1_{pid}", p["ta1"]); p["tr1"] = st.session_state.get(f"tr1_{pid}", p["tr1"])
+            p["ta2"] = st.session_state.get(f"ta2_{pid}", p["ta2"]); p["tr2"] = st.session_state.get(f"tr2_{pid}", p["tr2"])
+            p["fin"] = st.session_state.get(f"fin_{pid}", p["fin"])
+            p["primer_gol"] = st.session_state.get(f"pg_{pid}", p["primer_gol"])
 
-    for r_dict in [st.session_state.r2_partidos, st.session_state.r3_partidos, st.session_state.r4_partidos, st.session_state.r5_partidos]:
-        for k, v in r_dict.items():
-            v["g1"] = st.session_state.get(f"g1_{k}", v["g1"]); v["g2"] = st.session_state.get(f"g2_{k}", v["g2"])
-            v["fin"] = st.session_state.get(f"fin_{k}", v["fin"])
-            if "ta1" in v:
-                v["ta1"] = st.session_state.get(f"ta1_{k}", v["ta1"]); v["tr1"] = st.session_state.get(f"tr1_{k}", v["tr1"])
-                v["ta2"] = st.session_state.get(f"ta2_{k}", v["ta2"]); v["tr2"] = st.session_state.get(f"tr2_{k}", v["tr2"])
-                v["primer_gol"] = st.session_state.get(f"pg_{k}", v["primer_gol"])
+        for r_dict in [st.session_state.r2_partidos, st.session_state.r3_partidos, st.session_state.r4_partidos, st.session_state.r5_partidos]:
+            for k, v in r_dict.items():
+                v["g1"] = st.session_state.get(f"g1_{k}", v["g1"]); v["g2"] = st.session_state.get(f"g2_{k}", v["g2"])
+                v["fin"] = st.session_state.get(f"fin_{k}", v["fin"])
+                if "ta1" in v:
+                    v["ta1"] = st.session_state.get(f"ta1_{k}", v["ta1"]); v["tr1"] = st.session_state.get(f"tr1_{k}", v["tr1"])
+                    v["ta2"] = st.session_state.get(f"ta2_{k}", v["ta2"]); v["tr2"] = st.session_state.get(f"tr2_{k}", v["tr2"])
+                    v["primer_gol"] = st.session_state.get(f"pg_{k}", v["primer_gol"])
 
     tabla_r1_a = procesar_fase(st.session_state.r1_partidos, st.session_state.equipos_a)
     tabla_r1_b = procesar_fase(st.session_state.r1_partidos, st.session_state.equipos_b)
@@ -181,7 +195,7 @@ def actualizar_todo_el_torneo():
 
 t_r1_a, t_r1_b, t_r2_a, t_r2_b, orden_a, orden_b, e_1a, e_6a, e_1b, e_6b, e_r2_a, e_r2_b = actualizar_todo_el_torneo()
 
-# --- 5. INTERFAZ GRÁFICA ---
+# --- 4. INTERFAZ GRÁFICA ---
 st.markdown("### ⚽ Campeonato Relámpago Forjadores - Casino de Policía")
 
 with st.expander("📜 Ver Reglamento de Desempate en Fases de Grupos"):
@@ -197,8 +211,14 @@ with st.expander("📜 Ver Reglamento de Desempate en Fases de Grupos"):
 
 fases = st.sidebar.radio("Navegación General:", ["1️⃣ Primera Rueda", "2️⃣ Segunda Rueda (Repechaje)", "3️⃣ Etapas Eliminatorias"])
 
+def mostrar_partido_visor(p):
+    st.markdown(f"<h3 style='text-align: center;'>{p['g1']} - {p['g2']}</h3>", unsafe_allow_html=True)
+    st.markdown(f"**⚽ 1er gol:** {p['primer_gol']} | **Estado:** {'✅ Finalizado' if p['fin'] else '⏳ En Juego'}")
+    if "ta1" in p:
+        st.markdown(f"**{p['eq1']}:** 🟨 {p['ta1']} 🟥 {p['tr1']} | **{p['eq2']}:** 🟨 {p['ta2']} 🟥 {p['tr2']}")
+
 if fases == "1️⃣ Primera Rueda":
-    st.header("📋 Registro de la Primera Rueda")
+    st.header("📋 Primera Rueda")
     col_c1, col_c2 = st.columns(2)
     
     with col_c1:
@@ -206,39 +226,46 @@ if fases == "1️⃣ Primera Rueda":
         for p in st.session_state.r1_partidos:
             if p["cancha"] == "Cancha 1":
                 with st.expander(f"{p['eq1']} vs {p['eq2']}", expanded=True):
-                    c_g1, _, c_g2 = st.columns([2, 1, 2])
-                    p["g1"] = c_g1.number_input(f"Goles {p['eq1']}", min_value=0, step=1, key=f"g1_{p['id']}", value=p["g1"])
-                    p["g2"] = c_g2.number_input(f"Goles {p['eq2']}", min_value=0, step=1, key=f"g2_{p['id']}", value=p["g2"])
-                    p["primer_gol"] = st.selectbox(f"⚽ ¿Quién anotó el primer gol?", ["Ninguno", p["eq1"], p["eq2"]], key=f"pg_{p['id']}", index=["Ninguno", p["eq1"], p["eq2"]].index(p["primer_gol"]))
-                    c_t1, _, c_t2 = st.columns([2, 1, 2])
-                    p["ta1"] = c_t1.number_input(f"🟨 TA {p['eq1']}", min_value=0, step=1, key=f"ta1_{p['id']}", value=p["ta1"])
-                    p["tr1"] = c_t1.number_input(f"🟥 TR {p['eq1']}", min_value=0, step=1, key=f"tr1_{p['id']}", value=p["tr1"])
-                    p["ta2"] = c_t2.number_input(f"🟨 TA {p['eq2']}", min_value=0, step=1, key=f"ta2_{p['id']}", value=p["ta2"])
-                    p["tr2"] = c_t2.number_input(f"🟥 TR {p['eq2']}", min_value=0, step=1, key=f"tr2_{p['id']}", value=p["tr2"])
-                    p["fin"] = st.checkbox("Finalizar Partido", key=f"fin_{p['id']}", value=p['fin'])
+                    if st.session_state.es_admin:
+                        c_g1, _, c_g2 = st.columns([2, 1, 2])
+                        p["g1"] = c_g1.number_input(f"Goles {p['eq1']}", min_value=0, step=1, key=f"g1_{p['id']}", value=p["g1"])
+                        p["g2"] = c_g2.number_input(f"Goles {p['eq2']}", min_value=0, step=1, key=f"g2_{p['id']}", value=p["g2"])
+                        p["primer_gol"] = st.selectbox(f"⚽ 1er gol", ["Ninguno", p["eq1"], p["eq2"]], key=f"pg_{p['id']}", index=["Ninguno", p["eq1"], p["eq2"]].index(p["primer_gol"]))
+                        c_t1, _, c_t2 = st.columns([2, 1, 2])
+                        p["ta1"] = c_t1.number_input(f"🟨 TA {p['eq1']}", min_value=0, step=1, key=f"ta1_{p['id']}", value=p["ta1"])
+                        p["tr1"] = c_t1.number_input(f"🟥 TR {p['eq1']}", min_value=0, step=1, key=f"tr1_{p['id']}", value=p["tr1"])
+                        p["ta2"] = c_t2.number_input(f"🟨 TA {p['eq2']}", min_value=0, step=1, key=f"ta2_{p['id']}", value=p["ta2"])
+                        p["tr2"] = c_t2.number_input(f"🟥 TR {p['eq2']}", min_value=0, step=1, key=f"tr2_{p['id']}", value=p["tr2"])
+                        p["fin"] = st.checkbox("Finalizar Partido", key=f"fin_{p['id']}", value=p['fin'])
+                    else:
+                        mostrar_partido_visor(p)
                     
     with col_c2:
         st.subheader("🏟️ CANCHA 2")
         for p in st.session_state.r1_partidos:
             if p["cancha"] == "Cancha 2":
                 with st.expander(f"{p['eq1']} vs {p['eq2']}", expanded=True):
-                    c_g1, _, c_g2 = st.columns([2, 1, 2])
-                    p["g1"] = c_g1.number_input(f"Goles {p['eq1']}", min_value=0, step=1, key=f"g1_{p['id']}", value=p["g1"])
-                    p["g2"] = c_g2.number_input(f"Goles {p['eq2']}", min_value=0, step=1, key=f"g2_{p['id']}", value=p["g2"])
-                    p["primer_gol"] = st.selectbox(f"⚽ ¿Quién anotó el primer gol?", ["Ninguno", p["eq1"], p["eq2"]], key=f"pg_{p['id']}", index=["Ninguno", p["eq1"], p["eq2"]].index(p["primer_gol"]))
-                    c_t1, _, c_t2 = st.columns([2, 1, 2])
-                    p["ta1"] = c_t1.number_input(f"🟨 TA {p['eq1']}", min_value=0, step=1, key=f"ta1_{p['id']}", value=p["ta1"])
-                    p["tr1"] = c_t1.number_input(f"🟥 TR {p['eq1']}", min_value=0, step=1, key=f"tr1_{p['id']}", value=p["tr1"])
-                    p["ta2"] = c_t2.number_input(f"🟨 TA {p['eq2']}", min_value=0, step=1, key=f"ta2_{p['id']}", value=p["ta2"])
-                    p["tr2"] = c_t2.number_input(f"🟥 TR {p['eq2']}", min_value=0, step=1, key=f"tr2_{p['id']}", value=p["tr2"])
-                    p["fin"] = st.checkbox("Finalizar Partido", key=f"fin_{p['id']}", value=p['fin'])
+                    if st.session_state.es_admin:
+                        c_g1, _, c_g2 = st.columns([2, 1, 2])
+                        p["g1"] = c_g1.number_input(f"Goles {p['eq1']}", min_value=0, step=1, key=f"g1_{p['id']}", value=p["g1"])
+                        p["g2"] = c_g2.number_input(f"Goles {p['eq2']}", min_value=0, step=1, key=f"g2_{p['id']}", value=p["g2"])
+                        p["primer_gol"] = st.selectbox(f"⚽ 1er gol", ["Ninguno", p["eq1"], p["eq2"]], key=f"pg_{p['id']}", index=["Ninguno", p["eq1"], p["eq2"]].index(p["primer_gol"]))
+                        c_t1, _, c_t2 = st.columns([2, 1, 2])
+                        p["ta1"] = c_t1.number_input(f"🟨 TA {p['eq1']}", min_value=0, step=1, key=f"ta1_{p['id']}", value=p["ta1"])
+                        p["tr1"] = c_t1.number_input(f"🟥 TR {p['eq1']}", min_value=0, step=1, key=f"tr1_{p['id']}", value=p["tr1"])
+                        p["ta2"] = c_t2.number_input(f"🟨 TA {p['eq2']}", min_value=0, step=1, key=f"ta2_{p['id']}", value=p["ta2"])
+                        p["tr2"] = c_t2.number_input(f"🟥 TR {p['eq2']}", min_value=0, step=1, key=f"tr2_{p['id']}", value=p["tr2"])
+                        p["fin"] = st.checkbox("Finalizar Partido", key=f"fin_{p['id']}", value=p['fin'])
+                    else:
+                        mostrar_partido_visor(p)
 
     st.markdown("---")
-    col_btn1, col_btn2, col_btn3 = st.columns([1, 2, 1])
-    with col_btn2:
-        if st.button("📊 GENERAR TABLAS DE LA 1.ª RUEDA", use_container_width=True):
-            st.session_state.tablas_r1_generadas = True
-            st.rerun()
+    if st.session_state.es_admin:
+        col_btn1, col_btn2, col_btn3 = st.columns([1, 2, 1])
+        with col_btn2:
+            if st.button("📊 GENERAR TABLAS DE LA 1.ª RUEDA", use_container_width=True):
+                st.session_state.tablas_r1_generadas = True
+                st.rerun()
             
     if st.session_state.tablas_r1_generadas:
         st.markdown("### 🏆 Resumen Oficial - Primera Rueda")
@@ -253,87 +280,106 @@ if fases == "1️⃣ Primera Rueda":
         st.subheader("📊 Tablas de Posiciones Generadas")
         st.dataframe(t_r1_a, use_container_width=True)
         if e_1a:
-            st.warning("⚠️ Empate Absoluto por el 1.er puesto.")
-            op1_a = st.selectbox("Ganador del sorteo Serie A:", [t_r1_a.index[0], t_r1_a.index[1]], key="sort_1a")
-            if st.button("Confirmar 1er Puesto"): st.session_state.sorteos_manuales["S_R1_A_1P"] = op1_a; st.rerun()
+            if st.session_state.es_admin:
+                st.warning("⚠️ Empate Absoluto por el 1.er puesto.")
+                op1_a = st.selectbox("Ganador del sorteo Serie A:", [t_r1_a.index[0], t_r1_a.index[1]], key="sort_1a")
+                if st.button("Confirmar 1er Puesto"): st.session_state.sorteos_manuales["S_R1_A_1P"] = op1_a; st.rerun()
+            elif "S_R1_A_1P" in st.session_state.sorteos_manuales: st.info(f"🏆 Ganador por sorteo/reglamento: {st.session_state.sorteos_manuales['S_R1_A_1P']}")
+        
         if e_6a:
-            st.warning("⚠️ Empate Absoluto por eliminación.")
-            op6_a = st.selectbox("Eliminado por sorteo Serie A:", [t_r1_a.index[4], t_r1_a.index[5]], key="sort_6a")
-            if st.button("Confirmar Eliminado A"): st.session_state.sorteos_manuales["S_R1_A_ELIM"] = op6_a; st.rerun()
+            if st.session_state.es_admin:
+                st.warning("⚠️ Empate Absoluto por eliminación.")
+                op6_a = st.selectbox("Eliminado por sorteo Serie A:", [t_r1_a.index[4], t_r1_a.index[5]], key="sort_6a")
+                if st.button("Confirmar Eliminado A"): st.session_state.sorteos_manuales["S_R1_A_ELIM"] = op6_a; st.rerun()
+            elif "S_R1_A_ELIM" in st.session_state.sorteos_manuales: st.error(f"❌ Eliminado por sorteo: {st.session_state.sorteos_manuales['S_R1_A_ELIM']}")
 
         st.dataframe(t_r1_b, use_container_width=True)
         if e_1b:
-            st.warning("⚠️ Empate Absoluto por el 1.er puesto.")
-            op1_b = st.selectbox("Ganador del sorteo Serie B:", [t_r1_b.index[0], t_r1_b.index[1]], key="sort_1b")
-            if st.button("Confirmar 1er Puesto B"): st.session_state.sorteos_manuales["S_R1_B_1P"] = op1_b; st.rerun()
+            if st.session_state.es_admin:
+                st.warning("⚠️ Empate Absoluto por el 1.er puesto.")
+                op1_b = st.selectbox("Ganador del sorteo Serie B:", [t_r1_b.index[0], t_r1_b.index[1]], key="sort_1b")
+                if st.button("Confirmar 1er Puesto B"): st.session_state.sorteos_manuales["S_R1_B_1P"] = op1_b; st.rerun()
+            elif "S_R1_B_1P" in st.session_state.sorteos_manuales: st.info(f"🏆 Ganador por sorteo/reglamento: {st.session_state.sorteos_manuales['S_R1_B_1P']}")
+        
         if e_6b:
-            st.warning("⚠️ Empate Absoluto por eliminación.")
-            op6_b = st.selectbox("Eliminado por sorteo Serie B:", [t_r1_b.index[4], t_r1_b.index[5]], key="sort_6b")
-            if st.button("Confirmar Eliminado B"): st.session_state.sorteos_manuales["S_R1_B_ELIM"] = op6_b; st.rerun()
+            if st.session_state.es_admin:
+                st.warning("⚠️ Empate Absoluto por eliminación.")
+                op6_b = st.selectbox("Eliminado por sorteo Serie B:", [t_r1_b.index[4], t_r1_b.index[5]], key="sort_6b")
+                if st.button("Confirmar Eliminado B"): st.session_state.sorteos_manuales["S_R1_B_ELIM"] = op6_b; st.rerun()
+            elif "S_R1_B_ELIM" in st.session_state.sorteos_manuales: st.error(f"❌ Eliminado por sorteo: {st.session_state.sorteos_manuales['S_R1_B_ELIM']}")
 
 elif fases == "2️⃣ Segunda Rueda (Repechaje)":
     st.header("🔄 Repechaje con Equipos Intercalados")
     if st.session_state.tablas_r1_generadas:
         col1, col2 = st.columns(2)
         with col1:
-            st.subheader("🏟️ Partidos Cancha 1 (Nueva Serie A)")
+            st.subheader("🏟️ Cancha 1 (Nueva Serie A)")
             for k, v in st.session_state.r2_partidos.items():
                 if "A_" in k:
                     with st.expander(v["desc"], expanded=True):
-                        c_g1, _, c_g2 = st.columns([2, 1, 2])
-                        v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
-                        v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
-                        v["primer_gol"] = st.selectbox(f"⚽ 1er gol:", ["Ninguno", v["eq1"], v["eq2"]], key=f"pg_{k}", index=["Ninguno", v["eq1"], v["eq2"]].index(v.get("primer_gol", "Ninguno")))
-                        c_t1, _, c_t2 = st.columns([2, 1, 2])
-                        v["ta1"] = c_t1.number_input(f"🟨 TA {v['eq1']}", min_value=0, step=1, key=f"ta1_{k}", value=v.get('ta1', 0))
-                        v["tr1"] = c_t1.number_input(f"🟥 TR {v['eq1']}", min_value=0, step=1, key=f"tr1_{k}", value=v.get('tr1', 0))
-                        v["ta2"] = c_t2.number_input(f"🟨 TA {v['eq2']}", min_value=0, step=1, key=f"ta2_{k}", value=v.get('ta2', 0))
-                        v["tr2"] = c_t2.number_input(f"🟥 TR {v['eq2']}", min_value=0, step=1, key=f"tr2_{k}", value=v.get('tr2', 0))
-                        v["fin"] = st.checkbox("Finalizar", key=f"fin_{k}", value=v['fin'])
+                        if st.session_state.es_admin:
+                            c_g1, _, c_g2 = st.columns([2, 1, 2])
+                            v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
+                            v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
+                            v["primer_gol"] = st.selectbox(f"⚽ 1er gol:", ["Ninguno", v["eq1"], v["eq2"]], key=f"pg_{k}", index=["Ninguno", v["eq1"], v["eq2"]].index(v.get("primer_gol", "Ninguno")))
+                            c_t1, _, c_t2 = st.columns([2, 1, 2])
+                            v["ta1"] = c_t1.number_input(f"🟨 TA {v['eq1']}", min_value=0, step=1, key=f"ta1_{k}", value=v.get('ta1', 0))
+                            v["tr1"] = c_t1.number_input(f"🟥 TR {v['eq1']}", min_value=0, step=1, key=f"tr1_{k}", value=v.get('tr1', 0))
+                            v["ta2"] = c_t2.number_input(f"🟨 TA {v['eq2']}", min_value=0, step=1, key=f"ta2_{k}", value=v.get('ta2', 0))
+                            v["tr2"] = c_t2.number_input(f"🟥 TR {v['eq2']}", min_value=0, step=1, key=f"tr2_{k}", value=v.get('tr2', 0))
+                            v["fin"] = st.checkbox("Finalizar", key=f"fin_{k}", value=v['fin'])
+                        else:
+                            mostrar_partido_visor(v)
         with col2:
-            st.subheader("🏟️ Partidos Cancha 2 (Nueva Serie B)")
+            st.subheader("🏟️ Cancha 2 (Nueva Serie B)")
             for k, v in st.session_state.r2_partidos.items():
                 if "B_" in k:
                     with st.expander(v["desc"], expanded=True):
-                        c_g1, _, c_g2 = st.columns([2, 1, 2])
-                        v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
-                        v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
-                        v["primer_gol"] = st.selectbox(f"⚽ 1er gol:", ["Ninguno", v["eq1"], v["eq2"]], key=f"pg_{k}", index=["Ninguno", v["eq1"], v["eq2"]].index(v.get("primer_gol", "Ninguno")))
-                        c_t1, _, c_t2 = st.columns([2, 1, 2])
-                        v["ta1"] = c_t1.number_input(f"🟨 TA {v['eq1']}", min_value=0, step=1, key=f"ta1_{k}", value=v.get('ta1', 0))
-                        v["tr1"] = c_t1.number_input(f"🟥 TR {v['eq1']}", min_value=0, step=1, key=f"tr1_{k}", value=v.get('tr1', 0))
-                        v["ta2"] = c_t2.number_input(f"🟨 TA {v['eq2']}", min_value=0, step=1, key=f"ta2_{k}", value=v.get('ta2', 0))
-                        v["tr2"] = c_t2.number_input(f"🟥 TR {v['eq2']}", min_value=0, step=1, key=f"tr2_{k}", value=v.get('tr2', 0))
-                        v["fin"] = st.checkbox("Finalizar", key=f"fin_{k}", value=v['fin'])
+                        if st.session_state.es_admin:
+                            c_g1, _, c_g2 = st.columns([2, 1, 2])
+                            v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
+                            v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
+                            v["primer_gol"] = st.selectbox(f"⚽ 1er gol:", ["Ninguno", v["eq1"], v["eq2"]], key=f"pg_{k}", index=["Ninguno", v["eq1"], v["eq2"]].index(v.get("primer_gol", "Ninguno")))
+                            c_t1, _, c_t2 = st.columns([2, 1, 2])
+                            v["ta1"] = c_t1.number_input(f"🟨 TA {v['eq1']}", min_value=0, step=1, key=f"ta1_{k}", value=v.get('ta1', 0))
+                            v["tr1"] = c_t1.number_input(f"🟥 TR {v['eq1']}", min_value=0, step=1, key=f"tr1_{k}", value=v.get('tr1', 0))
+                            v["ta2"] = c_t2.number_input(f"🟨 TA {v['eq2']}", min_value=0, step=1, key=f"ta2_{k}", value=v.get('ta2', 0))
+                            v["tr2"] = c_t2.number_input(f"🟥 TR {v['eq2']}", min_value=0, step=1, key=f"tr2_{k}", value=v.get('tr2', 0))
+                            v["fin"] = st.checkbox("Finalizar", key=f"fin_{k}", value=v['fin'])
+                        else:
+                            mostrar_partido_visor(v)
 
         st.markdown("---")
-        if st.button("📊 GENERAR TABLAS DE LA 2.ª RUEDA", use_container_width=True):
-            st.session_state.tablas_r2_generadas = True
-            st.rerun()
+        if st.session_state.es_admin:
+            if st.button("📊 GENERAR TABLAS DE LA 2.ª RUEDA", use_container_width=True):
+                st.session_state.tablas_r2_generadas = True
+                st.rerun()
 
         if st.session_state.tablas_r2_generadas:
             col_t1, col_t2 = st.columns(2)
             with col_t1:
                 st.subheader("📊 Posiciones A")
                 st.dataframe(t_r2_a, use_container_width=True)
-                if len(t_r2_a) > 0:
-                    st.error(f"❌ Eliminado de la Rueda 2: **{t_r2_a.index[-1]}**")
+                if len(t_r2_a) > 0: st.error(f"❌ Eliminado de la Rueda 2: **{t_r2_a.index[-1]}**")
                 if e_r2_a:
-                    st.warning("⚠️ Empate Absoluto en eliminación.")
-                    op_el_a = st.selectbox("Eliminado por sorteo A:", [t_r2_a.index[2], t_r2_a.index[3]], key="sr2_a")
-                    if st.button("Confirmar Eliminado A"): st.session_state.sorteos_manuales["S_R2_A_ELIM"] = op_el_a; st.rerun()
+                    if st.session_state.es_admin:
+                        st.warning("⚠️ Empate Absoluto en eliminación.")
+                        op_el_a = st.selectbox("Eliminado por sorteo A:", [t_r2_a.index[2], t_r2_a.index[3]], key="sr2_a")
+                        if st.button("Confirmar Eliminado A"): st.session_state.sorteos_manuales["S_R2_A_ELIM"] = op_el_a; st.rerun()
+                    elif "S_R2_A_ELIM" in st.session_state.sorteos_manuales: st.error(f"❌ Eliminado por sorteo: {st.session_state.sorteos_manuales['S_R2_A_ELIM']}")
 
             with col_t2:
                 st.subheader("📊 Posiciones B")
                 st.dataframe(t_r2_b, use_container_width=True)
-                if len(t_r2_b) > 0:
-                    st.error(f"❌ Eliminado de la Rueda 2: **{t_r2_b.index[-1]}**")
+                if len(t_r2_b) > 0: st.error(f"❌ Eliminado de la Rueda 2: **{t_r2_b.index[-1]}**")
                 if e_r2_b:
-                    st.warning("⚠️ Empate Absoluto en eliminación.")
-                    op_el_b = st.selectbox("Eliminado por sorteo B:", [t_r2_b.index[2], t_r2_b.index[3]], key="sr2_b")
-                    if st.button("Confirmar Eliminado B"): st.session_state.sorteos_manuales["S_R2_B_ELIM"] = op_el_b; st.rerun()
+                    if st.session_state.es_admin:
+                        st.warning("⚠️ Empate Absoluto en eliminación.")
+                        op_el_b = st.selectbox("Eliminado por sorteo B:", [t_r2_b.index[2], t_r2_b.index[3]], key="sr2_b")
+                        if st.button("Confirmar Eliminado B"): st.session_state.sorteos_manuales["S_R2_B_ELIM"] = op_el_b; st.rerun()
+                    elif "S_R2_B_ELIM" in st.session_state.sorteos_manuales: st.error(f"❌ Eliminado por sorteo: {st.session_state.sorteos_manuales['S_R2_B_ELIM']}")
     else:
-        st.error("🔒 Fase Bloqueada: Debes generar las tablas de la Primera Rueda.")
+        st.info("🔒 Las tablas de la Primera Rueda aún no han sido generadas.")
 
 elif fases == "3️⃣ Etapas Eliminatorias":
     st.header("🎯 Cuartos, Semifinal y Final")
@@ -345,30 +391,36 @@ elif fases == "3️⃣ Etapas Eliminatorias":
             for k in ["Q1", "Q2"]:
                 v = st.session_state.r3_partidos[k]
                 with st.expander(v["desc"], expanded=True):
-                    c_g1, _, c_g2 = st.columns([2, 1, 2])
-                    v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
-                    v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
-                    v["fin"] = st.checkbox("Finalizar Encuentro", key=f"fin_{k}", value=v['fin'])
-                    if v["fin"] and v["g1"] == v["g2"]:
-                        gan_sorteo = st.selectbox(f"Definición Penales/Sorteo:", [v["eq1"], v["eq2"]], key=f"sorteo_{k}")
-                        if st.button(f"Confirmar Ganador {k}"):
-                            st.session_state.sorteos_manuales[k] = gan_sorteo
-                            st.rerun()
+                    if st.session_state.es_admin:
+                        c_g1, _, c_g2 = st.columns([2, 1, 2])
+                        v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
+                        v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
+                        v["fin"] = st.checkbox("Finalizar Encuentro", key=f"fin_{k}", value=v['fin'])
+                        if v["fin"] and v["g1"] == v["g2"]:
+                            gan_sorteo = st.selectbox(f"Definición Penales/Sorteo:", [v["eq1"], v["eq2"]], key=f"sorteo_{k}")
+                            if st.button(f"Confirmar Ganador {k}"):
+                                st.session_state.sorteos_manuales[k] = gan_sorteo
+                                st.rerun()
+                    else:
+                        mostrar_partido_visor(v)
                     if k in st.session_state.sorteos_manuales: st.success(f"✅ Avanza: {st.session_state.sorteos_manuales[k]}")
         with col_q2:
             st.subheader("🏟️ Cancha 2")
             for k in ["Q3", "Q4"]:
                 v = st.session_state.r3_partidos[k]
                 with st.expander(v["desc"], expanded=True):
-                    c_g1, _, c_g2 = st.columns([2, 1, 2])
-                    v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
-                    v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
-                    v["fin"] = st.checkbox("Finalizar Encuentro", key=f"fin_{k}", value=v['fin'])
-                    if v["fin"] and v["g1"] == v["g2"]:
-                        gan_sorteo = st.selectbox(f"Definición Penales/Sorteo:", [v["eq1"], v["eq2"]], key=f"sorteo_{k}")
-                        if st.button(f"Confirmar Ganador {k}"):
-                            st.session_state.sorteos_manuales[k] = gan_sorteo
-                            st.rerun()
+                    if st.session_state.es_admin:
+                        c_g1, _, c_g2 = st.columns([2, 1, 2])
+                        v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
+                        v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
+                        v["fin"] = st.checkbox("Finalizar Encuentro", key=f"fin_{k}", value=v['fin'])
+                        if v["fin"] and v["g1"] == v["g2"]:
+                            gan_sorteo = st.selectbox(f"Definición Penales/Sorteo:", [v["eq1"], v["eq2"]], key=f"sorteo_{k}")
+                            if st.button(f"Confirmar Ganador {k}"):
+                                st.session_state.sorteos_manuales[k] = gan_sorteo
+                                st.rerun()
+                    else:
+                        mostrar_partido_visor(v)
                     if k in st.session_state.sorteos_manuales: st.success(f"✅ Avanza: {st.session_state.sorteos_manuales[k]}")
 
         st.markdown("---")
@@ -377,32 +429,38 @@ elif fases == "3️⃣ Etapas Eliminatorias":
             st.subheader("⚡ Semifinales")
             for k, v in st.session_state.r4_partidos.items():
                 with st.expander(v["desc"], expanded=True):
-                    c_g1, _, c_g2 = st.columns([2, 1, 2])
-                    v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
-                    v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
-                    v["fin"] = st.checkbox("Finalizar Semifinal", key=f"fin_{k}", value=v['fin'])
-                    if v["fin"] and v["g1"] == v["g2"]:
-                        gan_s = st.selectbox("Ganador por penales/sorteo:", [v["eq1"], v["eq2"]], key=f"s_{k}")
-                        per_s = v["eq2"] if gan_s == v["eq1"] else v["eq1"]
-                        if st.button(f"Confirmar {k}"):
-                            st.session_state.sorteos_manuales[k] = gan_s
-                            st.session_state.sorteos_manuales[f"{k}_P"] = per_s
-                            st.rerun()
+                    if st.session_state.es_admin:
+                        c_g1, _, c_g2 = st.columns([2, 1, 2])
+                        v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
+                        v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
+                        v["fin"] = st.checkbox("Finalizar Semifinal", key=f"fin_{k}", value=v['fin'])
+                        if v["fin"] and v["g1"] == v["g2"]:
+                            gan_s = st.selectbox("Ganador por penales/sorteo:", [v["eq1"], v["eq2"]], key=f"s_{k}")
+                            per_s = v["eq2"] if gan_s == v["eq1"] else v["eq1"]
+                            if st.button(f"Confirmar {k}"):
+                                st.session_state.sorteos_manuales[k] = gan_s
+                                st.session_state.sorteos_manuales[f"{k}_P"] = per_s
+                                st.rerun()
+                    else:
+                        mostrar_partido_visor(v)
                     if k in st.session_state.sorteos_manuales: st.success(f"✅ A la Final: {st.session_state.sorteos_manuales[k]}")
 
         with col_f:
             st.subheader("🥇 Finales del Torneo")
             for k, v in st.session_state.r5_partidos.items():
                 with st.expander(v["desc"], expanded=True):
-                    c_g1, _, c_g2 = st.columns([2, 1, 2])
-                    v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
-                    v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
-                    v["fin"] = st.checkbox("Finalizar Torneo", key=f"fin_{k}", value=v['fin'])
-                    if v["fin"] and v["g1"] == v["g2"]:
-                        gan_f = st.selectbox("Campeón por penales:", [v["eq1"], v["eq2"]], key=f"f_{k}")
-                        if st.button(f"Confirmar {k}"):
-                            st.session_state.sorteos_manuales[k] = gan_f
-                            st.rerun()
+                    if st.session_state.es_admin:
+                        c_g1, _, c_g2 = st.columns([2, 1, 2])
+                        v["g1"] = c_g1.number_input(f"Goles {v['eq1']}", min_value=0, step=1, key=f"g1_{k}", value=v['g1'])
+                        v["g2"] = c_g2.number_input(f"Goles {v['eq2']}", min_value=0, step=1, key=f"g2_{k}", value=v['g2'])
+                        v["fin"] = st.checkbox("Finalizar Torneo", key=f"fin_{k}", value=v['fin'])
+                        if v["fin"] and v["g1"] == v["g2"]:
+                            gan_f = st.selectbox("Campeón por penales:", [v["eq1"], v["eq2"]], key=f"f_{k}")
+                            if st.button(f"Confirmar {k}"):
+                                st.session_state.sorteos_manuales[k] = gan_f
+                                st.rerun()
+                    else:
+                        mostrar_partido_visor(v)
                     if k in st.session_state.sorteos_manuales: st.success(f"🏆 {st.session_state.sorteos_manuales[k]} ES EL GANADOR DEFINITIVO")
     else:
-        st.error("🔒 Fase Bloqueada: Debes generar las tablas de la Segunda Rueda primero.")
+        st.info("🔒 Las tablas de la Segunda Rueda aún no han sido generadas.")
